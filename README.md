@@ -179,6 +179,12 @@ No link support for those platforms. Download the file and upload it locally ins
 不会。只新建文件，重名自动加序号（`x.md` → `x-2.md`）。
 Never. It only creates new notes.
 
+**已经在谛听AI 网页版转过一遍，还要从这里再导入吗？ / Already transcribed on the web?**
+不要。网页端用「导出到 Obsidian」直接把结果写进 Vault，**不重复扣时长**；
+从插件重新导入等于重新转一次。插件也会自动跳过 Vault 里 `source_url` 相同的链接。
+Don't re-import. Use the web app's "Export to Obsidian" — no extra minutes are charged.
+The plugin also skips links whose `source_url` already exists in your vault.
+
 **免费吗？ / Is it free?**
 每月 30 分钟免费额度，足够跑完整流程再决定。
 Free tier: 30 minutes per month.

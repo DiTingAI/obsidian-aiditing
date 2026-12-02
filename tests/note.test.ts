@@ -442,3 +442,18 @@ test("来源行：关闭后一个字都不出现", () => {
   assert.ok(!note.includes("AiDiTing"), "关掉开关后不该残留品牌名");
   assert.ok(!note.includes("aiditing.cn"), "关掉开关后不该残留链接");
 });
+
+test("远程视频：有 sourceUrl 时给一条可见的「打开原视频」入口", () => {
+  // 抖音/小红书跳不了秒，frontmatter 的 source_url 在阅读模式下看不见，
+  // 用户对着 00:12 无处可点 —— 至少留一个回原视频的入口（2026-12-02）。
+  const note = buildNote(remoteTask, {
+    sourceName: "某音视频",
+    title: "某音视频",
+    taskId: "tsk_remote",
+    apiBase: "https://aiditing.cn",
+    sectionMinutes: 0,
+    remote: { platform: "douyin" },
+    sourceUrl: "https://www.douyin.com/video/123456",
+  });
+  assert.match(note, /\[▶ 打开原视频\]\(https:\/\/www\.douyin\.com\/video\/123456\)/);
+});

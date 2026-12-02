@@ -319,8 +319,18 @@ export class AiditingApi {
   async submitPlatform(match: PlatformMatch, parts: PlatformPart[]): Promise<SubmitResult> {
     if (parts.length === 0) throw new Error("没有选中任何一集。");
 
+    // 同一批里重复的链接只提交一次：重复提交 = 重复扣时长（用户反馈过这个问题）
+    const seen = new Set<string>();
+    const unique = parts.filter((p) => {
+      const key = p.url.trim();
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    const skipped = parts.length - unique.length
+
     if (match.platform === "bilibili") {
-      const videos = parts.map((p) => ({
+      const toVideo = (p: PlatformPart) => ({
         url: p.url,
         title: p.title,
         // B站要求字符串时长，缺了直接 400
@@ -328,19 +338,46 @@ export class AiditingApi {
         thumbnail: p.thumbnail ?? "",
         ...(p.aid !== undefined ? { aid: p.aid } : {}),
         ...(p.cid !== undefined ? { cid: p.cid } : {}),
-      }));
+      })
 
-      const data = (await this.postJson(`/v1/transcriptions/bilibili`, { videos })) as
-        | Record<string, unknown>
-        | null;
-
-      return {
-        taskIds: toStringList(data?.task_ids),
-        fileNames: toStringList(data?.file_names),
-      };
+      try {
+        const data = (await this.postJson(`/v1/transcriptions/bilibili`, {
+          videos: unique.map(toVideo),
+        })) as Record<string, unknown> | null
+        return {
+          taskIds: toStringList(data?.task_ids),
+          fileNames: toStringList(data?.file_names),
+          skipped,
+        }
+      } catch (err) {
+        // 整批被拒（用户反馈里的 M2002）时降级为逐条提交：
+        // 一条坏链接不该把整批拖下水，也不该让用户自己拆开重试。
+        const errors: SubmitFailure[] = []
+        const taskIds: string[] = []
+        const fileNames: string[] = []
+        for (const p of unique) {
+          try {
+            const data = (await this.postJson(`/v1/transcriptions/bilibili`, {
+              videos: [toVideo(p)],
+            })) as Record<string, unknown> | null
+            const ids = toStringList(data?.task_ids)
+            const names = toStringList(data?.file_names)
+            if (ids.length) {
+              taskIds.push(ids[0])
+              fileNames.push(names[0] || p.title)
+            } else {
+              errors.push({ title: p.title, message: "服务端没返回任务号" })
+            }
+          } catch (e) {
+            errors.push({ title: p.title, message: humanizeSubmitError(e) })
+          }
+        }
+        if (!taskIds.length) throw new Error(humanizeSubmitError(err))
+        return { taskIds, fileNames, skipped, errors }
+      }
     }
 
-    const part = parts[0];
+    const part = unique[0];
     const data = (await this.postJson(`/v1/transcriptions/${platformEndpoint(match.platform)}`, {
       video_url: part.url,
       title: part.title,
@@ -353,14 +390,40 @@ export class AiditingApi {
     return {
       taskIds: typeof id === "string" ? [id] : [],
       fileNames: typeof data?.file_name === "string" ? [data.file_name] : [],
+      skipped,
     };
   }
+}
+
+/** 单集提交失败：带着标题，用户才知道是哪一集要重试 */
+export interface SubmitFailure {
+  title: string;
+  message: string;
 }
 
 /** 提交结果：任务号与文件名同序（见 submitPlatform 的注释） */
 export interface SubmitResult {
   taskIds: string[];
   fileNames: string[];
+  /** 本批因链接重复被跳过的数量（不扣时长） */
+  skipped?: number;
+  /** 逐条降级提交后仍失败的集 */
+  errors?: SubmitFailure[];
+}
+
+/**
+ * 把服务端错误码翻译成人话（2026-12-02）
+ *
+ * M2002 是后端「请求参数解析失败」的 message ID。用户看到裸码只会以为插件坏了，
+ * 实际通常是某一集的链接/时长字段不合法；降级逐条提交后多数能绕过去。
+ */
+export function humanizeSubmitError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? "")
+  if (/M2002/.test(raw)) {
+    return "服务端没看懂这一集的提交参数（M2002），请把链接单独再试一次"
+  }
+  if (/M2004|E2004|额度|时长不足/.test(raw)) return raw
+  return raw || "提交失败，请稍后重试"
 }
 
 function toStringList(value: unknown): string[] {

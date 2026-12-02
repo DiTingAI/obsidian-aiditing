@@ -378,6 +378,19 @@ export default class AiditingPlugin extends Plugin {
     return { match, result };
   }
 
+  /** 扫 Vault 里已有笔记的 source_url，返回本批中已经导过的链接 */
+  private findAlreadyImportedUrls(urls: string[]): Set<string> {
+    const wanted = new Set(urls.map((u) => u.trim()).filter(Boolean));
+    const hit = new Set<string>();
+    if (!wanted.size) return hit;
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+      const src = typeof fm?.source_url === "string" ? fm.source_url.trim() : "";
+      if (src && wanted.has(src)) hit.add(src);
+    }
+    return hit;
+  }
+
   /**
    * 远程视频（B站 / 抖音 / 小红书）：提交 → 逐集轮询 → 每集写一篇笔记。
    *
@@ -394,11 +407,37 @@ export default class AiditingPlugin extends Plugin {
       return;
     }
 
+    // 2026-12-02：已经在 Vault 里整理过的链接不再提交。
+    // 用户反馈"同一套课程在工作台和 Obsidian 各算一次时长"——插件这边能做的，
+    // 至少是别让同一个链接在自己的 Vault 里被转第二遍（重复提交 = 重复扣时长）。
+    const existing = this.findAlreadyImportedUrls(parts.map((p) => p.url));
+    if (existing.size > 0) {
+      const kept = parts.filter((p) => !existing.has(p.url.trim()));
+      new Notice(
+        `有 ${parts.length - kept.length} 集已经在 Vault 里，已跳过（不会重复扣时长）。` +
+          "已经转好的内容，正确做法是在网页端用「导出到 Obsidian」。",
+        10000,
+      );
+      if (kept.length === 0) return;
+      parts = kept;
+    }
+
     const api = new AiditingApi(this.settings.apiBase, this.settings.apiKey, obsidianTransport);
     const progress = new Notice(`正在提交到 ${platformLabel(match.platform)}…`, 0);
 
     try {
-      const { taskIds: ids, fileNames } = await api.submitPlatform(match, parts);
+      const { taskIds: ids, fileNames, skipped = 0, errors = [] } = await api.submitPlatform(match, parts);
+      if (skipped > 0) {
+        // 同批重复链接不重复提交：用户反馈过"重新复制一条会不会重复算时长"
+        new Notice(`已跳过 ${skipped} 条重复链接（不会重复扣时长）`, 5000);
+      }
+      if (errors.length > 0) {
+        const first = errors[0];
+        new Notice(
+          `有 ${errors.length} 集没提交成功：${first.title} — ${first.message}`,
+          12000,
+        );
+      }
       if (ids.length === 0) {
         throw new Error("提交成功但没拿到任务号，请把链接反馈给我们。");
       }

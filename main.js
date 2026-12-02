@@ -257,8 +257,16 @@ Content-Type: ${mime}\r
    */
   async submitPlatform(match, parts) {
     if (parts.length === 0) throw new Error("\u6CA1\u6709\u9009\u4E2D\u4EFB\u4F55\u4E00\u96C6\u3002");
+    const seen = /* @__PURE__ */ new Set();
+    const unique = parts.filter((p) => {
+      const key = p.url.trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const skipped = parts.length - unique.length;
     if (match.platform === "bilibili") {
-      const videos = parts.map((p) => {
+      const toVideo = (p) => {
         var _a;
         return {
           url: p.url,
@@ -269,14 +277,42 @@ Content-Type: ${mime}\r
           ...p.aid !== void 0 ? { aid: p.aid } : {},
           ...p.cid !== void 0 ? { cid: p.cid } : {}
         };
-      });
-      const data2 = await this.postJson(`/v1/transcriptions/bilibili`, { videos });
-      return {
-        taskIds: toStringList(data2 == null ? void 0 : data2.task_ids),
-        fileNames: toStringList(data2 == null ? void 0 : data2.file_names)
       };
+      try {
+        const data2 = await this.postJson(`/v1/transcriptions/bilibili`, {
+          videos: unique.map(toVideo)
+        });
+        return {
+          taskIds: toStringList(data2 == null ? void 0 : data2.task_ids),
+          fileNames: toStringList(data2 == null ? void 0 : data2.file_names),
+          skipped
+        };
+      } catch (err) {
+        const errors = [];
+        const taskIds = [];
+        const fileNames = [];
+        for (const p of unique) {
+          try {
+            const data2 = await this.postJson(`/v1/transcriptions/bilibili`, {
+              videos: [toVideo(p)]
+            });
+            const ids = toStringList(data2 == null ? void 0 : data2.task_ids);
+            const names = toStringList(data2 == null ? void 0 : data2.file_names);
+            if (ids.length) {
+              taskIds.push(ids[0]);
+              fileNames.push(names[0] || p.title);
+            } else {
+              errors.push({ title: p.title, message: "\u670D\u52A1\u7AEF\u6CA1\u8FD4\u56DE\u4EFB\u52A1\u53F7" });
+            }
+          } catch (e) {
+            errors.push({ title: p.title, message: humanizeSubmitError(e) });
+          }
+        }
+        if (!taskIds.length) throw new Error(humanizeSubmitError(err));
+        return { taskIds, fileNames, skipped, errors };
+      }
     }
-    const part = parts[0];
+    const part = unique[0];
     const data = await this.postJson(`/v1/transcriptions/${platformEndpoint(match.platform)}`, {
       video_url: part.url,
       title: part.title,
@@ -287,10 +323,19 @@ Content-Type: ${mime}\r
     const id = data == null ? void 0 : data.task_id;
     return {
       taskIds: typeof id === "string" ? [id] : [],
-      fileNames: typeof (data == null ? void 0 : data.file_name) === "string" ? [data.file_name] : []
+      fileNames: typeof (data == null ? void 0 : data.file_name) === "string" ? [data.file_name] : [],
+      skipped
     };
   }
 };
+function humanizeSubmitError(err) {
+  const raw = err instanceof Error ? err.message : String(err != null ? err : "");
+  if (/M2002/.test(raw)) {
+    return "\u670D\u52A1\u7AEF\u6CA1\u770B\u61C2\u8FD9\u4E00\u96C6\u7684\u63D0\u4EA4\u53C2\u6570\uFF08M2002\uFF09\uFF0C\u8BF7\u628A\u94FE\u63A5\u5355\u72EC\u518D\u8BD5\u4E00\u6B21";
+  }
+  if (/M2004|E2004|额度|时长不足/.test(raw)) return raw;
+  return raw || "\u63D0\u4EA4\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
+}
 function toStringList(value) {
   return Array.isArray(value) ? value.map((v) => String(v)) : [];
 }
@@ -549,6 +594,9 @@ function buildNote(task, meta) {
     `> \u8F6C\u5199\u548C\u672F\u8BED\u7EA0\u6B63\u90FD\u53EF\u80FD\u51FA\u9519\uFF0C\u6B63\u5F0F\u5F15\u7528\u524D\u8BF7\u6838\u5BF9\u539F\u97F3\u3002${jumpHint}`,
     ""
   ];
+  if (meta.remote && meta.sourceUrl) {
+    body.push(`[\u25B6 \u6253\u5F00\u539F\u89C6\u9891](${meta.sourceUrl})`, "");
+  }
   if (!meta.remote && meta.embedSource && !/[[\]|#]/.test(meta.sourceName)) {
     body.push(`![[${meta.sourceName}]]`, "");
   }
@@ -1180,6 +1228,19 @@ ${text.slice(0, 400)}`, 2e4)
     const result = await api.checkPlatform(match);
     return { match, result };
   }
+  /** 扫 Vault 里已有笔记的 source_url，返回本批中已经导过的链接 */
+  findAlreadyImportedUrls(urls) {
+    var _a;
+    const wanted = new Set(urls.map((u) => u.trim()).filter(Boolean));
+    const hit = /* @__PURE__ */ new Set();
+    if (!wanted.size) return hit;
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      const fm = (_a = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _a.frontmatter;
+      const src = typeof (fm == null ? void 0 : fm.source_url) === "string" ? fm.source_url.trim() : "";
+      if (src && wanted.has(src)) hit.add(src);
+    }
+    return hit;
+  }
   /**
    * 远程视频（B站 / 抖音 / 小红书）：提交 → 逐集轮询 → 每集写一篇笔记。
    *
@@ -1192,10 +1253,30 @@ ${text.slice(0, 400)}`, 2e4)
       new import_obsidian3.Notice("\u4EC5\u652F\u6301\u684C\u9762\u7AEF Obsidian\uFF1B\u624B\u673A\u7AEF\u4E0D\u52A0\u8F7D\u8FD9\u4E2A\u63D2\u4EF6\u3002");
       return;
     }
+    const existing = this.findAlreadyImportedUrls(parts.map((p) => p.url));
+    if (existing.size > 0) {
+      const kept = parts.filter((p) => !existing.has(p.url.trim()));
+      new import_obsidian3.Notice(
+        `\u6709 ${parts.length - kept.length} \u96C6\u5DF2\u7ECF\u5728 Vault \u91CC\uFF0C\u5DF2\u8DF3\u8FC7\uFF08\u4E0D\u4F1A\u91CD\u590D\u6263\u65F6\u957F\uFF09\u3002\u5DF2\u7ECF\u8F6C\u597D\u7684\u5185\u5BB9\uFF0C\u6B63\u786E\u505A\u6CD5\u662F\u5728\u7F51\u9875\u7AEF\u7528\u300C\u5BFC\u51FA\u5230 Obsidian\u300D\u3002`,
+        1e4
+      );
+      if (kept.length === 0) return;
+      parts = kept;
+    }
     const api = new AiditingApi(this.settings.apiBase, this.settings.apiKey, obsidianTransport);
     const progress = new import_obsidian3.Notice(`\u6B63\u5728\u63D0\u4EA4\u5230 ${platformLabel(match.platform)}\u2026`, 0);
     try {
-      const { taskIds: ids, fileNames } = await api.submitPlatform(match, parts);
+      const { taskIds: ids, fileNames, skipped = 0, errors = [] } = await api.submitPlatform(match, parts);
+      if (skipped > 0) {
+        new import_obsidian3.Notice(`\u5DF2\u8DF3\u8FC7 ${skipped} \u6761\u91CD\u590D\u94FE\u63A5\uFF08\u4E0D\u4F1A\u91CD\u590D\u6263\u65F6\u957F\uFF09`, 5e3);
+      }
+      if (errors.length > 0) {
+        const first = errors[0];
+        new import_obsidian3.Notice(
+          `\u6709 ${errors.length} \u96C6\u6CA1\u63D0\u4EA4\u6210\u529F\uFF1A${first.title} \u2014 ${first.message}`,
+          12e3
+        );
+      }
       if (ids.length === 0) {
         throw new Error("\u63D0\u4EA4\u6210\u529F\u4F46\u6CA1\u62FF\u5230\u4EFB\u52A1\u53F7\uFF0C\u8BF7\u628A\u94FE\u63A5\u53CD\u9988\u7ED9\u6211\u4EEC\u3002");
       }

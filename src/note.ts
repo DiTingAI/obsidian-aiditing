@@ -195,6 +195,13 @@ export function buildNote(task: TaskView, meta: NoteMeta): string {
     "",
   ];
 
+  // 远程视频给一个显式入口（2026-12-02）：
+  // 抖音/小红书的时间点只能标位置、跳不了秒，frontmatter 里的 source_url 在阅读模式下看不见，
+  // 用户在 Vault 里对着 00:12 却无处可点 —— 这里补一条可见链接，至少能回到原视频手动定位。
+  if (meta.remote && meta.sourceUrl) {
+    body.push(`[▶ 打开原视频](${meta.sourceUrl})`, "")
+  }
+
   // 原媒体嵌入：逐句时间点只有在同一页能看到时间轴时才有核对价值。
   // 文件名里带 | # [ ] 会破坏 wiki 链接语法，这种情况宁可不嵌，也不要生成一个坏链接。
   // 远程视频（B站/抖音/小红书）在 vault 里根本没有文件，嵌了就是一个空引用。
