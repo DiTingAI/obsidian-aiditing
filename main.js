@@ -1377,6 +1377,7 @@ var LinkTranscribeModal = class extends import_obsidian3.Modal {
     this.match = null;
     this.result = null;
     this.checked = /* @__PURE__ */ new Set();
+    this.partBoxes = /* @__PURE__ */ new Map();
   }
   onOpen() {
     const { contentEl } = this;
@@ -1414,6 +1415,7 @@ var LinkTranscribeModal = class extends import_obsidian3.Modal {
     this.resultEl.empty();
     this.resultEl.createEl("p", { text: "\u68C0\u67E5\u4E2D\u2026" });
     this.checked.clear();
+    this.partBoxes.clear();
     try {
       const { match, result } = await this.plugin.checkLink(raw);
       this.match = match;
@@ -1438,16 +1440,46 @@ var LinkTranscribeModal = class extends import_obsidian3.Modal {
       cls: "setting-item-description",
       text: "\u52FE\u9009\u8981\u6574\u7406\u7684\u90E8\u5206\uFF08\u9ED8\u8BA4\u4E0D\u52FE\uFF09\uFF0C\u6BCF\u96C6\u751F\u6210\u4E00\u7BC7\u7B14\u8BB0\u3002"
     });
+    let updateSelectAllLabel = (_label) => {
+    };
+    if (result.parts.length > 1) {
+      new import_obsidian3.Setting(this.resultEl).addButton((btn) => {
+        updateSelectAllLabel = (label) => {
+          btn.setButtonText(label);
+        };
+        btn.setButtonText(this.allSelected(result) ? "\u53D6\u6D88\u5168\u9009" : "\u5168\u9009\u672C\u5408\u96C6").onClick(() => {
+          const shouldSelect = !this.allSelected(result);
+          if (shouldSelect) {
+            for (const part of result.parts) this.checked.add(part.page);
+            new import_obsidian3.Notice(
+              `\u5DF2\u5168\u9009 ${result.parts.length} \u96C6\uFF0C\u5408\u8BA1\u7EA6 ${Math.round(totalSeconds / 60)} \u5206\u949F\uFF1B\u63D0\u4EA4\u524D\u8BF7\u786E\u8BA4\u989D\u5EA6\u3002`
+            );
+          } else {
+            this.checked.clear();
+          }
+          for (const [page, box] of this.partBoxes) {
+            box.checked = this.checked.has(page);
+          }
+          updateSelectAllLabel(shouldSelect ? "\u53D6\u6D88\u5168\u9009" : "\u5168\u9009\u672C\u5408\u96C6");
+        });
+      });
+    }
+    this.partBoxes.clear();
     for (const part of result.parts) {
       const row = this.resultEl.createDiv({ cls: "aiditing-part-row" });
       const box = row.createEl("input", { type: "checkbox" });
       box.checked = this.checked.has(part.page);
+      this.partBoxes.set(part.page, box);
       box.addEventListener("change", () => {
         if (box.checked) this.checked.add(part.page);
         else this.checked.delete(part.page);
+        updateSelectAllLabel(this.allSelected(result) ? "\u53D6\u6D88\u5168\u9009" : "\u5168\u9009\u672C\u5408\u96C6");
       });
       row.createSpan({ text: ` P${part.page} ${part.title}\uFF08${part.durationText}\uFF09` });
     }
+  }
+  allSelected(result) {
+    return result.parts.length > 0 && result.parts.every((p) => this.checked.has(p.page));
   }
   async doSubmit() {
     if (!this.match || !this.result) {

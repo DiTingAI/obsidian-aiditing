@@ -554,12 +554,14 @@ function describeTask(task: TaskView): string {
  * 为什么默认一集都不勾：一集 40 分钟 × 30 集 = 1200 分钟，而免费额度是每月 30 分钟。
  * 默认全选会让第一次使用就撞额度墙，用户看到的是「额度不足」而不是「整理好了」。
  * 宁可让用户多点一下，也不要在第一次就把人推到付费墙前。
+ * 提供显式「全选本合集」按钮，但不改默认值：便利归便利，不能替用户做额度决定。
  */
 class LinkTranscribeModal extends Modal {
   private raw = "";
   private match: PlatformMatch | null = null;
   private result: PlatformCheckResult | null = null;
   private readonly checked = new Set<number>();
+  private readonly partBoxes = new Map<number, HTMLInputElement>();
   private resultEl!: HTMLElement;
 
   constructor(
@@ -618,6 +620,7 @@ class LinkTranscribeModal extends Modal {
     this.resultEl.empty();
     this.resultEl.createEl("p", { text: "检查中…" });
     this.checked.clear();
+    this.partBoxes.clear();
 
     try {
       const { match, result } = await this.plugin.checkLink(raw);
@@ -646,18 +649,49 @@ class LinkTranscribeModal extends Modal {
       text: "勾选要整理的部分（默认不勾），每集生成一篇笔记。",
     });
 
+    let updateSelectAllLabel = (_label: string): void => {};
+    if (result.parts.length > 1) {
+      new Setting(this.resultEl).addButton((btn) => {
+        updateSelectAllLabel = (label: string): void => {
+          btn.setButtonText(label);
+        };
+        btn.setButtonText(this.allSelected(result) ? "取消全选" : "全选本合集").onClick(() => {
+          const shouldSelect = !this.allSelected(result);
+          if (shouldSelect) {
+            for (const part of result.parts) this.checked.add(part.page);
+            new Notice(
+              `已全选 ${result.parts.length} 集，合计约 ${Math.round(totalSeconds / 60)} 分钟；提交前请确认额度。`,
+            );
+          } else {
+            this.checked.clear();
+          }
+          for (const [page, box] of this.partBoxes) {
+            box.checked = this.checked.has(page);
+          }
+          updateSelectAllLabel(shouldSelect ? "取消全选" : "全选本合集");
+        });
+      });
+    }
+
+    this.partBoxes.clear();
     for (const part of result.parts) {
       const row = this.resultEl.createDiv({ cls: "aiditing-part-row" });
       const box = row.createEl("input", { type: "checkbox" });
       box.checked = this.checked.has(part.page);
+      this.partBoxes.set(part.page, box);
       box.addEventListener("change", () => {
         if (box.checked) this.checked.add(part.page);
         else this.checked.delete(part.page);
+        updateSelectAllLabel(this.allSelected(result) ? "取消全选" : "全选本合集");
       });
       // 用 createSpan 而不是 createEl("span")：Obsidian 对 span/div 提供了专用助手，
       // 目录扫描的 obsidianmd/prefer-create-el 只认专用助手（createEl("p") 没有对应助手，所以不报）
       row.createSpan({ text: ` P${part.page} ${part.title}（${part.durationText}）` });
     }
+  }
+
+  private allSelected(result: PlatformCheckResult): boolean {
+    return result.parts.length > 0 && result.parts.every((p) => this.checked.has(p.page));
   }
 
   private async doSubmit(): Promise<void> {
