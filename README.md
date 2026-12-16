@@ -1,4 +1,4 @@
-# AiDiTing — Obsidian plugin
+# 谛听AI 官方 Obsidian 插件 AiDiTing — 视频转文字 / B站视频笔记
 
 ![插件写进 Vault 的一篇笔记：YAML 属性、按时间切的章节、逐句时间戳](https://aiditing.cn/help/obsidian/07-timestamp.gif)
 
@@ -7,7 +7,7 @@
 
 > Turn audio and video files in your vault — or a Bilibili / Douyin / Xiaohongshu link — into timestamped, chaptered Markdown notes.
 > Only creates new notes; never modifies existing ones.
-> Desktop only. Requires an API key from <https://aiditing.cn/workspace?from=obsidian&c=github-readme> (free tier: 30 minutes / month).
+> Desktop only. Requires an API key from <https://aiditing.cn/workspace?from=github&c=20261216-github-obsidian> (free tier: 30 minutes / month).
 
 ---
 
@@ -22,7 +22,7 @@
 - **只新建，不改动**：不会碰你已有的任何笔记；重名自动加序号
 - **原文可溯源**：frontmatter 里记着任务号与源链接，删除笔记也不影响已生成的内容
 
-免费额度 30 分钟/月，API Key 在 <https://aiditing.cn/workspace?from=obsidian&c=github-readme> 创建（扫码登录，不用注册表单）。
+免费额度 30 分钟/月，API Key 在 <https://aiditing.cn/workspace?from=github&c=20261216-github-obsidian> 创建（扫码登录，不用注册表单）。
 
 仅支持**桌面版** Obsidian（插件需要访问本地文件系统）。
 
@@ -73,7 +73,7 @@ License: MIT (see [LICENSE](./LICENSE)). The `main.js` in this repository is a b
 
 把 Vault 里的音视频文件，或一个 B站 / 抖音 / 小红书链接，整理成带时间戳与章节的 Markdown，落进你指定的目录。**只新增文件，不改动、不移动已有笔记。**
 
-对应页面：<https://aiditing.cn/connect/obsidian?from=obsidian&c=github-readme>
+对应页面：<https://aiditing.cn/connect/obsidian?from=github&c=20261216-github-obsidian>
 
 ### 第一次用：两步
 
@@ -147,7 +147,7 @@ License: MIT (see [LICENSE](./LICENSE)). The `main.js` in this repository is a b
 
 | 设置 | 默认 | 说明 |
 |---|---|---|
-| API Key | 空 | 在[工作台](https://aiditing.cn/workspace?from=obsidian&c=github-readme)登录后创建；为空时不允许执行任务，也不会上传任何文件 |
+| API Key | 空 | 在[工作台](https://aiditing.cn/workspace?from=github&c=20261216-github-obsidian)登录后创建；为空时不允许执行任务，也不会上传任何文件 |
 | API 地址 | `https://api.diting.cc` | 除非另行通知，不要改 |
 | 笔记落库目录 | `00-Inbox` | 不存在会自动创建 |
 | 章节切分间隔 | 10 分钟 | 填 0 则整篇一节 |
@@ -207,6 +207,6 @@ No analytics or telemetry.
 
 ## 相关产品 / Related
 
-- 不装 Obsidian，只想把视频转成文字：<https://diting.cc/?from=obsidian&c=github-readme>
-- 想把视频沉淀成可检索的知识库：<https://ditingyun.cn/?from=obsidian&c=github-readme>
+- 不装 Obsidian，只想把视频转成文字、整理合集知识点并自测复习：[谛听AI](https://diting.cc/?from=github&c=20261216-github-obsidian)
+- 想把视频沉淀成可检索、可问答的知识库：[谛听云](https://video2text.cn/?from=github&c=20261216-github-obsidian)
 
