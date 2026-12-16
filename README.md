@@ -210,3 +210,8 @@ No analytics or telemetry.
 - 不装 Obsidian，只想把视频转成文字、整理合集知识点并自测复习：[谛听AI](https://diting.cc/?from=github&c=20261216-github-obsidian)
 - 想把视频沉淀成可检索、可问答的知识库：[谛听云](https://video2text.cn/?from=github&c=20261216-github-obsidian)
 
+## 反馈与讨论 / Feedback
+
+- 问题反馈：[GitHub Issues](https://github.com/DiTingAI/obsidian-aiditing/issues)
+- 使用讨论 / 常见问题：[GitHub Discussions](https://github.com/DiTingAI/obsidian-aiditing/discussions)
+- 如果这个插件对你有帮助，欢迎点个 Star 支持后续更新。
